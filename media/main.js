@@ -8776,6 +8776,31 @@
   applySessionHistoryWidth(sessionHistoryWidth);
   initSessionHistoryResizer();
   mountCodexRenderer();
+
+  // Drag and drop support for files and directories
+  (function setupDragAndDrop() {
+    const dropZone = document.body;
+    
+    ['dragenter', 'dragover', 'dragleave', 'drop'].forEach((eventName) => {
+      dropZone.addEventListener(eventName, (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+      }, false);
+    });
+
+    dropZone.addEventListener('dragenter', (event) => {
+      document.body.classList.add('drag-over');
+    }, false);
+
+    dropZone.addEventListener('dragleave', (event) => {
+      if (event.target === dropZone || !dropZone.contains(event.relatedTarget)) {
+        document.body.classList.remove('drag-over');
+      }
+    }, false);
+
+    dropZone.addEventListener('drop', handleDrop, false);
+  })();
+
   document.addEventListener('visibilitychange', () => {
     if (codexRendererEnabled && document.hidden) {
       codexRenderer.onHidden();

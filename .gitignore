@@ -1,12 +1,3 @@
-node_modules/
-dist/
-.test-dist/
-.vscode-test/
-.playwright-mcp/
-.tmp/
-.worktrees/
-*.vsix
-WCDB_Contact*.sqlite*
-.aider*
-media/codex-renderer.js
-media/codex-renderer.js.map
+```ts
+
+```

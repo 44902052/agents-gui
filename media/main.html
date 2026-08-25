@@ -292,11 +292,12 @@
                 <span id="agentModeSummaryLabel"></span>
               </summary>
               <div class="mode-popover option-popover-single" aria-label="Provider agent" data-i18n-aria="agentMode.label">
-                <label class="select-field agent-select native-option-field">
+                <label class="select-field agent-select native-option-field" id="agentModeSelectField">
                   <span class="sr-only" data-i18n="agentMode.label"></span>
                   <select id="agentModeSelect" name="assistantAgentMode" autocomplete="off" tabindex="-1" aria-hidden="true"></select>
                 </label>
                 <div class="option-list mode-option-list" id="agentModeOptionList" role="menu"></div>
+                <div class="agent-mode-checkboxes" id="agentModeCheckboxes" hidden></div>
               </div>
             </details>
             <button class="composer-settings-button" id="composerSettingsBtn" type="button" data-i18n-title="action.settings" data-i18n-aria="action.settings" aria-label="Settings">

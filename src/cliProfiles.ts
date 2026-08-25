@@ -64,6 +64,8 @@ export interface CliProfile {
   authCommands?: CliAuthCommands;
   installed: boolean;
   version?: string;
+  /** Whether this profile supports selecting multiple agent modes simultaneously */
+  supportMultiMode?: boolean;
 }
 
 const CLAUDE_SLASH_COMMANDS: CliSlashCommand[] = [
@@ -355,6 +357,7 @@ export const CLI_PROFILES: CliProfile[] = [
     executionCapabilities: ['workspace.read', 'workspace.write', 'terminal.execute'],
     taskRouting: { planning: 1, implementation: 4, review: 2, tests: 5, refactor: 4, explain: 1 },
     defaultAgentMode: 'edit',
+    supportMultiMode: true,
     agentModes: modes([
       [
         'edit',

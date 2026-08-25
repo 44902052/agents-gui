@@ -123,7 +123,7 @@ export interface AssistantWebviewRequest {
   threadId?: string;
   text?: string;
   mode?: AssistantMode;
-  agentMode?: string;
+  agentMode?: string | string[];
   workflowMode?: string;
   action?: AssistantActionId;
   attachments?: AssistantAttachmentInput[];

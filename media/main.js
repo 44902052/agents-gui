@@ -207,6 +207,8 @@
   const agentModeSelect = document.getElementById('agentModeSelect');
   const agentModeSummaryLabel = document.getElementById('agentModeSummaryLabel');
   const agentModeOptionList = document.getElementById('agentModeOptionList');
+  const agentModeCheckboxes = document.getElementById('agentModeCheckboxes');
+  const agentModeSelectField = document.getElementById('agentModeSelectField');
   const actionSelect = document.getElementById('actionSelect');
   const threadSelect = document.getElementById('threadSelect');
   const deleteThreadBtn = document.getElementById('deleteThreadBtn');
@@ -1208,6 +1210,15 @@
     const profile = profiles.find((item) => item.id === cliId);
     const legacy = legacyWorkflowMode ? mapLegacyWorkflowMode(profile, legacyWorkflowMode) : undefined;
     const requested = activeAgentModeByProvider[cliId] || legacy;
+    
+    // For multi-mode profiles, return array or first element
+    if (profile?.supportMultiMode) {
+      if (Array.isArray(requested)) {
+        return requested.length > 0 ? requested : [profile.defaultAgentMode].filter(Boolean);
+      }
+      return requested ? [requested] : [profile.defaultAgentMode].filter(Boolean);
+    }
+    
     const normalized = normalizeAgentModeId(profile, requested);
     if (usesProviderNativeAgentConfig(cliId)) {
       if (requested && requested === normalized) {
@@ -1220,6 +1231,21 @@
 
     activeAgentModeByProvider[cliId] = normalized;
     return normalized;
+  }
+
+  function getActiveAgentModes(cliId = activeId) {
+    const profile = profiles.find((item) => item.id === cliId);
+    const modes = activeAgentModeId(cliId);
+    
+    // Return as array for multi-mode, single value wrapped in array otherwise
+    const modeArray = Array.isArray(modes) ? modes : [modes].filter(Boolean);
+    
+    // For non-multi-mode profiles, ensure only one mode
+    if (!profile?.supportMultiMode) {
+      return modeArray.slice(0, 1);
+    }
+    
+    return modeArray;
   }
 
   function activeAgentMode(profile = activeProfile()) {
@@ -5148,41 +5174,55 @@
   }
 
   function renderAgentModeSelect() {
-    agentModeSelect.innerHTML = '';
     const profile = activeProfile();
+    const supportsMultiMode = profile?.supportMultiMode === true;
     const modes = agentModesFor(profile);
 
-    modes.forEach((mode) => {
-      const displayMode = localizedCliOption(mode, 'agentMode');
-      const option = document.createElement('option');
-      option.value = mode.id;
-      option.textContent = displayMode.label;
-      option.title = displayMode.description || mode.instruction || displayMode.label;
-      option.disabled = Boolean(mode.disabled);
-      agentModeSelect.appendChild(option);
-    });
+    // Toggle between select dropdown and checkboxes based on profile support
+    if (supportsMultiMode) {
+      agentModeSelectField.hidden = true;
+      agentModeOptionList.hidden = true;
+      agentModeCheckboxes.hidden = false;
+      renderAgentModeCheckboxes(modes);
+    } else {
+      agentModeSelectField.hidden = false;
+      agentModeOptionList.hidden = false;
+      agentModeCheckboxes.hidden = true;
+      
+      agentModeSelect.innerHTML = '';
+      modes.forEach((mode) => {
+        const displayMode = localizedCliOption(mode, 'agentMode');
+        const option = document.createElement('option');
+        option.value = mode.id;
+        option.textContent = displayMode.label;
+        option.title = displayMode.description || mode.instruction || displayMode.label;
+        option.disabled = Boolean(mode.disabled);
+        agentModeSelect.appendChild(option);
+      });
 
-    agentModeSelect.value = activeAgentModeId(activeId);
-    renderAgentModeOptionList(modes, agentModeSelect.value);
-    const mode = activeAgentMode();
-    const displayMode = localizedCliOption(mode, 'agentMode');
-    agentModeSelect.title = displayMode?.description || i18n.t('agentMode.label');
-    if (agentModeSummaryLabel) {
-      agentModeSummaryLabel.textContent = profile?.id === 'opencode'
-        ? splitAgentModeLabel(displayMode?.label || i18n.t('agentMode.short')).title
-        : (displayMode?.label || i18n.t('agentMode.short'));
-      agentModeSummaryLabel.closest('.mode-summary')?.setAttribute(
-        'title',
-        `${profile?.name || i18n.t('provider.label')} · ${displayMode?.description || displayMode?.label || ''}`.trim()
-      );
+      agentModeSelect.value = activeAgentModeId(activeId);
+      renderAgentModeOptionList(modes, agentModeSelect.value);
+      const mode = activeAgentMode();
+      const displayMode = localizedCliOption(mode, 'agentMode');
+      agentModeSelect.title = displayMode?.description || i18n.t('agentMode.label');
+      if (agentModeSummaryLabel) {
+        agentModeSummaryLabel.textContent = profile?.id === 'opencode'
+          ? splitAgentModeLabel(displayMode?.label || i18n.t('agentMode.short')).title
+          : (displayMode?.label || i18n.t('agentMode.short'));
+        agentModeSummaryLabel.closest('.mode-summary')?.setAttribute(
+          'title',
+          `${profile?.name || i18n.t('provider.label')} · ${displayMode?.description || displayMode?.label || ''}`.trim()
+        );
+      }
     }
+    
     modeMenu?.classList.toggle(
       'is-visible',
       providerCapabilities.controlVisibility(profile, 'agentMode', { translate: (labelKey) => i18n.t(labelKey) })
     );
     modeMenu?.classList.toggle(
       'is-default',
-      Boolean(profile && mode?.id === normalizeAgentModeId(profile, profile?.defaultAgentMode))
+      Boolean(profile && !supportsMultiMode && activeAgentMode()?.id === normalizeAgentModeId(profile, profile?.defaultAgentMode))
     );
   }
 
@@ -5229,6 +5269,70 @@
 
       agentModeOptionList.appendChild(button);
     });
+  }
+
+  function renderAgentModeCheckboxes(modes) {
+    if (!agentModeCheckboxes) {
+      return;
+    }
+
+    agentModeCheckboxes.innerHTML = '';
+    const profile = activeProfile();
+    const storedModes = activeAgentModeByProvider[activeId];
+    const selectedModeIds = Array.isArray(storedModes) ? storedModes : [storedModes].filter(Boolean);
+    
+    // Use default modes if nothing stored yet
+    const defaultModeIds = profile?.defaultAgentMode ? [profile.defaultAgentMode] : [];
+    const modeIdsToRender = selectedModeIds.length > 0 ? selectedModeIds : defaultModeIds;
+
+    modes.forEach((mode) => {
+      const displayMode = localizedCliOption(mode, 'agentMode');
+      const isChecked = modeIdsToRender.includes(mode.id);
+      
+      const checkboxContainer = document.createElement('label');
+      checkboxContainer.className = 'agent-mode-checkbox-item';
+      
+      const checkbox = document.createElement('input');
+      checkbox.type = 'checkbox';
+      checkbox.value = mode.id;
+      checkbox.checked = isChecked;
+      checkbox.disabled = Boolean(mode.disabled);
+      checkbox.dataset.modeId = mode.id;
+      
+      const checkboxLabel = document.createElement('span');
+      checkboxLabel.className = 'agent-mode-checkbox-label';
+      checkboxLabel.textContent = displayMode.label;
+      checkboxLabel.title = displayMode.description || mode.instruction || displayMode.label;
+      
+      checkboxContainer.appendChild(checkbox);
+      checkboxContainer.appendChild(checkboxLabel);
+      agentModeCheckboxes.appendChild(checkboxContainer);
+    });
+
+    // Add change listener
+    agentModeCheckboxes.querySelectorAll('input[type="checkbox"]').forEach((cb) => {
+      cb.addEventListener('change', handleAgentModeCheckboxChange);
+    });
+  }
+
+  function handleAgentModeCheckboxChange(event) {
+    const checkboxes = agentModeCheckboxes.querySelectorAll('input[type="checkbox"]:checked');
+    const selectedModeIds = Array.from(checkboxes).map(cb => cb.value);
+    
+    if (selectedModeIds.length === 0) {
+      // Ensure at least one mode is selected
+      const firstCheckbox = agentModeCheckboxes.querySelector('input[type="checkbox"]');
+      if (firstCheckbox) {
+        firstCheckbox.checked = true;
+        selectedModeIds.push(firstCheckbox.value);
+      }
+    }
+    
+    // Store as array for multi-mode profiles
+    activeAgentModeByProvider[activeId] = selectedModeIds;
+    persist();
+    persistUserSelection();
+    renderAll();
   }
 
   function focusAgentModeOption(modeId) {
@@ -5473,12 +5577,15 @@
     providerRunState.setProviderPending(providerRunStore, providerId, activeThreadId(providerId), task.id);
     renderAll();
 
+    const profile = profiles.find((item) => item.id === providerId);
+    const agentModesToSend = getActiveAgentModes(providerId);
+    
     vscode.postMessage({
       command: 'send',
       cliId: providerId,
       text: text,
       mode: 'agent',
-      agentMode: preferredWorkflowMode || activeAgentModeId(providerId),
+      agentMode: profile?.supportMultiMode ? agentModesToSend : (agentModesToSend[0] || preferredWorkflowMode || activeAgentModeId(providerId)),
       action: action,
       attachments,
       threadId: activeThreadId(providerId),
@@ -8309,6 +8416,8 @@
     setActiveAgentMode(button.dataset.value);
     modeMenu.open = false;
   });
+
+  // For multi-mode profiles, checkbox handling is done in renderAgentModeCheckboxes
 
   modeMenu?.addEventListener('keydown', (event) => {
     if (!modeMenu.open || event.key !== 'Tab') {

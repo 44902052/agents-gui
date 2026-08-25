@@ -53,6 +53,8 @@
   ];
   const MAX_IMAGE_ATTACHMENTS = 8;
   const MAX_IMAGE_ATTACHMENT_BYTES = 12 * 1024 * 1024;
+  const MAX_FILE_ATTACHMENTS = 20;
+  const MAX_DIRECTORY_FILES = 50;
   const VISUAL_TASK_BOARD_ENABLED = false;
   const MESSAGE_BOTTOM_STICKY_THRESHOLD = 48;
   const FILE_CARD_COLLAPSE_LIMIT = 3;
@@ -150,6 +152,7 @@
   let persistUserSelectionTimer = undefined;
   const openMessageDetailKeys = new Set();
   let promptAttachments = [];
+  let filePromptAttachments = [];
   let openCodeDialogKind = '';
   let openCodeDialogQuery = '';
   let openCodeDialogActiveIndex = 0;
@@ -531,6 +534,15 @@
   }
 
   function attachmentPayload(attachment) {
+    if (attachment.kind === 'file' || attachment.kind === 'directory') {
+      return {
+        kind: attachment.kind,
+        name: attachment.name,
+        path: attachment.path,
+        size: attachment.size,
+        files: attachment.files,
+      };
+    }
     return {
       kind: 'image',
       name: attachment.name,
@@ -616,20 +628,45 @@
     }
 
     attachmentStrip.innerHTML = '';
-    attachmentStrip.hidden = promptAttachments.length === 0;
-    promptAttachments.forEach((attachment) => {
+    const allAttachments = [...promptAttachments, ...filePromptAttachments];
+    attachmentStrip.hidden = allAttachments.length === 0;
+    
+    allAttachments.forEach((attachment) => {
       const chip = document.createElement('div');
       chip.className = 'attachment-chip';
 
-      const preview = document.createElement('img');
-      preview.src = attachment.dataUrl;
-      preview.alt = '';
-      chip.appendChild(preview);
+      if (attachment.kind === 'image') {
+        const preview = document.createElement('img');
+        preview.src = attachment.dataUrl;
+        preview.alt = '';
+        chip.appendChild(preview);
 
-      const label = document.createElement('span');
-      label.textContent = attachment.name;
-      label.title = `${attachment.name} · ${formatBytes(attachment.size)}`;
-      chip.appendChild(label);
+        const label = document.createElement('span');
+        label.textContent = attachment.name;
+        label.title = `${attachment.name} · ${formatBytes(attachment.size)}`;
+        chip.appendChild(label);
+      } else if (attachment.kind === 'directory') {
+        const icon = document.createElement('span');
+        icon.className = 'attachment-icon';
+        icon.textContent = '📁';
+        chip.appendChild(icon);
+
+        const label = document.createElement('span');
+        const fileCount = attachment.files?.length || 0;
+        label.textContent = `${attachment.name} (${fileCount} files)`;
+        label.title = `${attachment.name} · ${fileCount} files · ${attachment.path}`;
+        chip.appendChild(label);
+      } else {
+        const icon = document.createElement('span');
+        icon.className = 'attachment-icon';
+        icon.textContent = '📄';
+        chip.appendChild(icon);
+
+        const label = document.createElement('span');
+        label.textContent = attachment.name;
+        label.title = `${attachment.name} · ${formatBytes(attachment.size || 0)} · ${attachment.path}`;
+        chip.appendChild(label);
+      }
 
       const remove = document.createElement('button');
       remove.type = 'button';
@@ -645,14 +682,168 @@
 
   function normalizeMessageAttachments(attachments) {
     return (Array.isArray(attachments) ? attachments : [])
-      .filter((attachment) => attachment?.kind === 'image')
-      .map((attachment) => ({
-        kind: 'image',
-        name: attachment.name || i18n.t('attachment.imageLabel'),
-        mimeType: attachment.mimeType || 'image/png',
-        size: Number(attachment.size) || 0,
-        path: attachment.path || '',
-      }));
+      .filter((attachment) => attachment && (attachment.kind === 'image' || attachment.kind === 'file' || attachment.kind === 'directory'))
+      .map((attachment) => {
+        if (attachment.kind === 'image') {
+          return {
+            kind: 'image',
+            name: attachment.name || i18n.t('attachment.imageLabel'),
+            mimeType: attachment.mimeType || 'image/png',
+            size: Number(attachment.size) || 0,
+            path: attachment.path || '',
+          };
+        }
+        return {
+          kind: attachment.kind,
+          name: attachment.name || i18n.t('attachment.fileLabel'),
+          path: attachment.path || '',
+          size: Number(attachment.size) || 0,
+          files: attachment.files,
+        };
+      });
+  }
+
+  async function addFiles(files, isDirectory = false) {
+    const validFiles = Array.from(files || []).filter((file) => file && !file.type?.startsWith('image/'));
+    for (const file of validFiles) {
+      if (filePromptAttachments.length >= MAX_FILE_ATTACHMENTS) {
+        addMessage(activeId, 'error', i18n.t('attachment.tooManyFiles', { count: String(MAX_FILE_ATTACHMENTS) }));
+        break;
+      }
+
+      const kind = isDirectory ? 'directory' : 'file';
+      filePromptAttachments.push({
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        kind,
+        name: file.name || i18n.t('attachment.fileLabel'),
+        path: file.path || file.webkitRelativePath || '',
+        size: file.size,
+        files: isDirectory ? [] : undefined,
+      });
+    }
+
+    renderAttachmentStrip();
+    renderComposer();
+  }
+
+  async function handleDrop(event) {
+    event.preventDefault();
+    const items = event.dataTransfer?.items;
+    const files = event.dataTransfer?.files;
+
+    if (!items && !files) {
+      return;
+    }
+
+    const imageFiles = [];
+    const regularFiles = [];
+    const directories = [];
+
+    if (items) {
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i];
+        if (item.kind === 'file') {
+          const entry = item.webkitGetAsEntry?.();
+          if (entry?.isDirectory) {
+            directories.push(entry);
+          } else {
+            const file = item.getAsFile();
+            if (file) {
+              if (file.type?.startsWith('image/')) {
+                imageFiles.push(file);
+              } else {
+                regularFiles.push(file);
+              }
+            }
+          }
+        }
+      }
+    }
+
+    if (imageFiles.length > 0) {
+      void addImageFiles(imageFiles);
+    }
+    if (regularFiles.length > 0) {
+      void addFiles(regularFiles, false);
+    }
+    for (const dirEntry of directories) {
+      await processDirectoryEntry(dirEntry);
+    }
+  }
+
+  async function processDirectoryEntry(entry, basePath = '') {
+    if (filePromptAttachments.length >= MAX_FILE_ATTACHMENTS) {
+      addMessage(activeId, 'error', i18n.t('attachment.tooManyFiles', { count: String(MAX_FILE_ATTACHMENTS) }));
+      return;
+    }
+
+    const fullPath = basePath ? `${basePath}/${entry.name}` : entry.name;
+    
+    if (entry.isDirectory) {
+      const dirReader = entry.createReader();
+      const entries = await new Promise((resolve) => {
+        dirReader.readEntries(resolve, () => resolve([]));
+      });
+
+      const files = [];
+      for (const childEntry of entries) {
+        if (childEntry.isFile) {
+          files.push(childEntry.name);
+        } else if (childEntry.isDirectory) {
+          const subDirFiles = await processDirectoryEntryForList(childEntry, fullPath);
+          files.push(...subDirFiles);
+        }
+      }
+
+      filePromptAttachments.push({
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        kind: 'directory',
+        name: entry.name,
+        path: fullPath,
+        size: 0,
+        files: files.slice(0, MAX_DIRECTORY_FILES),
+      });
+    } else if (entry.isFile) {
+      const file = await new Promise((resolve) => {
+        entry.file(resolve, () => resolve(null));
+      });
+      if (file) {
+        filePromptAttachments.push({
+          id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+          kind: 'file',
+          name: file.name,
+          path: fullPath,
+          size: file.size,
+        });
+      }
+    }
+
+    renderAttachmentStrip();
+    renderComposer();
+  }
+
+  async function processDirectoryEntryForList(entry, basePath = '') {
+    const files = [];
+    const fullPath = basePath ? `${basePath}/${entry.name}` : entry.name;
+
+    if (entry.isDirectory) {
+      const dirReader = entry.createReader();
+      const entries = await new Promise((resolve) => {
+        dirReader.readEntries(resolve, () => resolve([]));
+      });
+
+      for (const childEntry of entries) {
+        if (files.length >= MAX_DIRECTORY_FILES) break;
+        if (childEntry.isFile) {
+          files.push(childEntry.name);
+        } else if (childEntry.isDirectory) {
+          const subFiles = await processDirectoryEntryForList(childEntry, fullPath);
+          files.push(...subFiles);
+        }
+      }
+    }
+
+    return files;
   }
 
   function normalizeSavedThreads(savedThreads, legacyConversations) {
@@ -5234,7 +5425,8 @@
 
   function send(action, text, preferredWorkflowMode) {
     const finalText = (text || input.value || '').trim();
-    const finalAttachments = promptAttachments.map(attachmentPayload);
+    const allAttachments = [...promptAttachments, ...filePromptAttachments];
+    const finalAttachments = allAttachments.map(attachmentPayload);
     if (!finalText && finalAttachments.length === 0 && action === 'freeform') {
       input.focus();
       return;
@@ -5263,6 +5455,7 @@
     input.value = '';
     input.style.height = 'auto';
     promptAttachments = [];
+    filePromptAttachments = [];
     renderAttachmentStrip();
   }
 
@@ -7904,7 +8097,9 @@
       return;
     }
 
-    promptAttachments = promptAttachments.filter((attachment) => attachment.id !== button.dataset.attachmentId);
+    const attachmentId = button.dataset.attachmentId;
+    promptAttachments = promptAttachments.filter((attachment) => attachment.id !== attachmentId);
+    filePromptAttachments = filePromptAttachments.filter((attachment) => attachment.id !== attachmentId);
     renderAttachmentStrip();
     renderComposer();
   });

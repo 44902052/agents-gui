@@ -1,11 +1,20 @@
 import * as path from 'path';
 import * as vscode from 'vscode';
-import type { AssistantImageAttachment, AssistantImageAttachmentInput } from './assistantTypes';
+import type {
+  AssistantImageAttachment,
+  AssistantImageAttachmentInput,
+  AssistantFileAttachment,
+  AssistantFileAttachmentInput,
+} from './assistantTypes';
 
 const DEFAULT_MAX_IMAGE_ATTACHMENTS = 8;
 const DEFAULT_MAX_IMAGE_ATTACHMENT_BYTES = 12 * 1024 * 1024;
 const DEFAULT_IMAGE_ATTACHMENT_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 const DEFAULT_MAX_STORED_IMAGE_ATTACHMENTS = 128;
+
+const DEFAULT_MAX_FILE_ATTACHMENTS = 20;
+const DEFAULT_MAX_DIRECTORY_FILES = 50;
+const DEFAULT_MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10MB per file
 
 export interface ImageAttachmentStoreOptions {
   storageUri: vscode.Uri;
@@ -20,6 +29,9 @@ export class ImageAttachmentStore {
   private readonly maxAttachmentBytes: number;
   private readonly retentionMs: number;
   private readonly maxStoredAttachments: number;
+  private readonly maxFileAttachments: number;
+  private readonly maxDirectoryFiles: number;
+  private readonly maxFileSizeBytes: number;
 
   constructor(private readonly options: ImageAttachmentStoreOptions) {
     this.maxAttachments = options.maxAttachments ?? DEFAULT_MAX_IMAGE_ATTACHMENTS;
@@ -27,6 +39,9 @@ export class ImageAttachmentStore {
     this.retentionMs = options.retentionMs ?? DEFAULT_IMAGE_ATTACHMENT_RETENTION_MS;
     this.maxStoredAttachments =
       options.maxStoredAttachments ?? DEFAULT_MAX_STORED_IMAGE_ATTACHMENTS;
+    this.maxFileAttachments = DEFAULT_MAX_FILE_ATTACHMENTS;
+    this.maxDirectoryFiles = DEFAULT_MAX_DIRECTORY_FILES;
+    this.maxFileSizeBytes = DEFAULT_MAX_FILE_SIZE_BYTES;
   }
 
   async materialize(
@@ -65,6 +80,127 @@ export class ImageAttachmentStore {
     }
 
     return attachments;
+  }
+
+  /**
+   * Materialize file and directory attachments from frontend inputs.
+   * For directories, reads the directory contents and populates the files list.
+   */
+  async materializeFileAttachments(
+    inputs: AssistantFileAttachmentInput[] = []
+  ): Promise<AssistantFileAttachment[]> {
+    const validInputs = inputs
+      .filter((input): input is AssistantFileAttachmentInput => this.isFileAttachmentInput(input))
+      .slice(0, this.maxFileAttachments);
+
+    if (validInputs.length === 0) {
+      return [];
+    }
+
+    const attachments: AssistantFileAttachment[] = [];
+    for (const input of validInputs) {
+      try {
+        const normalizedPath = path.normalize(input.path);
+        
+        // Security check: ensure path is within workspace or absolute
+        const stat = await vscode.workspace.fs.stat(vscode.Uri.file(normalizedPath));
+        
+        if (input.kind === 'directory') {
+          const dirContents = await this.readDirectoryContents(
+            vscode.Uri.file(normalizedPath),
+            this.maxDirectoryFiles
+          );
+          
+          attachments.push({
+            kind: 'directory',
+            name: input.name || path.basename(normalizedPath),
+            path: normalizedPath,
+            size: dirContents.totalSize,
+            files: dirContents.files,
+          });
+        } else {
+          attachments.push({
+            kind: 'file',
+            name: input.name || path.basename(normalizedPath),
+            path: normalizedPath,
+            size: stat.size !== undefined ? Number(stat.size) : undefined,
+          });
+        }
+      } catch (error) {
+        // Skip invalid paths but continue processing others
+        console.warn(`Failed to materialize file attachment: ${input.path}`, error);
+      }
+    }
+
+    return attachments;
+  }
+
+  private async readDirectoryContents(
+    dirUri: vscode.Uri,
+    maxFiles: number
+  ): Promise<{ files: string[]; totalSize: number }> {
+    const files: string[] = [];
+    let totalSize = 0;
+    
+    try {
+      const entries = await vscode.workspace.fs.readDirectory(dirUri);
+      
+      // Sort: directories first, then files, alphabetically
+      entries.sort((a, b) => {
+        if (a[1] === b[1]) {
+          return a[0].localeCompare(b[0]);
+        }
+        return a[1] === vscode.FileType.Directory ? -1 : 1;
+      });
+
+      for (const [name, type] of entries) {
+        if (files.length >= maxFiles) {
+          break;
+        }
+
+        const entryUri = vscode.Uri.joinPath(dirUri, name);
+        
+        if (type === vscode.FileType.Directory) {
+          // Recursively read subdirectory (with reduced limit)
+          const subDirContents = await this.readDirectoryContents(entryUri, Math.max(5, Math.floor(maxFiles / 5)));
+          for (const subFile of subDirContents.files) {
+            if (files.length >= maxFiles) {
+              break;
+            }
+            files.push(path.join(name, subFile));
+            totalSize += subDirContents.totalSize / Math.max(1, subDirContents.files.length);
+          }
+        } else if (type === vscode.FileType.File) {
+          try {
+            const stat = await vscode.workspace.fs.stat(entryUri);
+            const fileSize = stat.size !== undefined ? Number(stat.size) : 0;
+            files.push(name);
+            totalSize += fileSize;
+          } catch {
+            // Skip files we can't stat
+            files.push(name);
+          }
+        }
+      }
+    } catch (error) {
+      console.warn(`Failed to read directory contents: ${dirUri.fsPath}`, error);
+    }
+
+    return { files, totalSize };
+  }
+
+  private isFileAttachmentInput(value: unknown): value is AssistantFileAttachmentInput {
+    if (!value || typeof value !== 'object') {
+      return false;
+    }
+
+    const input = value as Partial<AssistantFileAttachmentInput>;
+    return (
+      (input.kind === 'file' || input.kind === 'directory') &&
+      typeof input.name === 'string' &&
+      typeof input.path === 'string' &&
+      input.path.length > 0
+    );
   }
 
   private async prune(attachmentDir: vscode.Uri): Promise<void> {

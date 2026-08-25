@@ -5,6 +5,7 @@ import {
   AssistantActionId,
   AssistantContextOptions,
   AssistantContextSummary,
+  AssistantFileAttachmentInput,
   AssistantMode,
   AssistantWebviewRequest,
 } from './assistantTypes';
@@ -755,7 +756,20 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
       return;
     }
 
-    const attachments = await this.attachmentStore.materialize(message.attachments);
+    const fileAttachments = await this.attachmentStore.materializeFileAttachments(
+      (message.attachments ?? []).filter(
+        (a): a is AssistantFileAttachmentInput =>
+          a && typeof a === 'object' && (a.kind === 'file' || a.kind === 'directory')
+      )
+    );
+
+    const imageAttachments = await this.attachmentStore.materialize(
+      (message.attachments ?? []).filter(
+        (a): a is any => a && typeof a === 'object' && a.kind === 'image'
+      )
+    );
+
+    const attachments = [...imageAttachments, ...fileAttachments];
 
     const prompt = buildAssistantPrompt({
       provider: { id: profile.id, name: profile.name },

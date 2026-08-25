@@ -80,10 +80,30 @@ export interface AssistantImageAttachmentInput {
   dataUrl: string;
 }
 
+export interface AssistantFileAttachment {
+  kind: 'file' | 'directory';
+  name: string;
+  path: string;
+  size?: number;
+  // For directories: list of contained files
+  files?: string[];
+}
+
+export interface AssistantFileAttachmentInput {
+  kind: 'file' | 'directory';
+  name: string;
+  path: string;
+  size?: number;
+  files?: string[];
+}
+
 export interface AssistantConversationHistoryMessage {
   role: 'user' | 'assistant';
   text: string;
 }
+
+export type AssistantAttachment = AssistantImageAttachment | AssistantFileAttachment;
+export type AssistantAttachmentInput = AssistantImageAttachmentInput | AssistantFileAttachmentInput;
 
 export interface AssistantPromptRequest {
   provider: AssistantProviderRef;
@@ -91,7 +111,7 @@ export interface AssistantPromptRequest {
   agentMode: AssistantAgentModeRef;
   action: AssistantActionId;
   message: string;
-  attachments?: AssistantImageAttachment[];
+  attachments?: AssistantAttachment[];
   conversationHistory?: AssistantConversationHistoryMessage[];
   context: AssistantContextSnapshot;
   locale?: string;
@@ -103,10 +123,10 @@ export interface AssistantWebviewRequest {
   threadId?: string;
   text?: string;
   mode?: AssistantMode;
-  agentMode?: string;
+  agentMode?: string | string[];
   workflowMode?: string;
   action?: AssistantActionId;
-  attachments?: AssistantImageAttachmentInput[];
+  attachments?: AssistantAttachmentInput[];
   conversationHistory?: AssistantConversationHistoryMessage[];
   contextOptions?: Partial<AssistantContextOptions>;
 }

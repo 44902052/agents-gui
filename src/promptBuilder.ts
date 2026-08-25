@@ -1,8 +1,8 @@
 import {
   AssistantActionId,
+  AssistantAttachment,
   AssistantConversationHistoryMessage,
   AssistantContextSnapshot,
-  AssistantImageAttachment,
   AssistantPromptRequest,
 } from './assistantTypes';
 
@@ -255,19 +255,65 @@ function safeSlice(text: string, max: number): string {
   return text.slice(0, end);
 }
 
-export function renderAssistantAttachments(attachments: AssistantImageAttachment[] = []): string {
-  const images = attachments.filter((attachment) => attachment.kind === 'image' && attachment.path);
-  if (images.length === 0) {
+export function renderAssistantAttachments(attachments: AssistantAttachment[] = []): string {
+  const images = attachments.filter(
+    (attachment): attachment is Extract<AssistantAttachment, { kind: 'image' }> =>
+      attachment.kind === 'image' && attachment.path
+  );
+  const files = attachments.filter(
+    (attachment): attachment is Extract<AssistantAttachment, { kind: 'file' }> =>
+      attachment.kind === 'file' && attachment.path
+  );
+  const directories = attachments.filter(
+    (attachment): attachment is Extract<AssistantAttachment, { kind: 'directory' }> =>
+      attachment.kind === 'directory' && attachment.path
+  );
+
+  const sections: string[] = [];
+
+  if (images.length > 0) {
+    sections.push('Attached images:');
+    for (const image of images) {
+      sections.push(`- ${image.name} (${image.mimeType}, ${formatBytes(image.size)}): ${image.path}`);
+    }
+    sections.push(
+      'Use these local image paths when the selected provider can inspect image files. If image inspection is unavailable, say so clearly and work from the user request.'
+    );
+  }
+
+  if (files.length > 0) {
+    sections.push('Attached files:');
+    for (const file of files) {
+      const sizeInfo = file.size ? `, ${formatBytes(file.size)}` : '';
+      sections.push(`- ${file.name}${sizeInfo}: ${file.path}`);
+    }
+    sections.push(
+      'Use these file paths when the selected provider can read local files. If file reading is unavailable, say so clearly and work from the user request.'
+    );
+  }
+
+  if (directories.length > 0) {
+    sections.push('Attached directories:');
+    for (const dir of directories) {
+      const fileInfo = dir.files?.length ? ` (${dir.files.length} files)` : '';
+      const sizeInfo = dir.size ? `, ${formatBytes(dir.size)}` : '';
+      sections.push(`- ${dir.name}${fileInfo}${sizeInfo}: ${dir.path}`);
+      if (dir.files && dir.files.length > 0) {
+        sections.push('  Directory contents:');
+        for (const filePath of dir.files) {
+          sections.push(`    - ${filePath}`);
+        }
+      }
+    }
+    sections.push(
+      'Use these directory paths and file listings when the selected provider can read local files. If file reading is unavailable, say so clearly and work from the user request.'
+    );
+  }
+
+  if (sections.length === 0) {
     return '';
   }
 
-  const sections = ['Attached images:'];
-  for (const image of images) {
-    sections.push(`- ${image.name} (${image.mimeType}, ${formatBytes(image.size)}): ${image.path}`);
-  }
-  sections.push(
-    'Use these local image paths when the selected provider can inspect image files. If image inspection is unavailable, say so clearly and work from the user request.'
-  );
   return sections.join('\n');
 }
 

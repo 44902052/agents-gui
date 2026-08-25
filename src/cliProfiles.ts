@@ -64,6 +64,8 @@ export interface CliProfile {
   authCommands?: CliAuthCommands;
   installed: boolean;
   version?: string;
+  /** Whether this profile supports selecting multiple agent modes simultaneously */
+  supportMultiMode?: boolean;
 }
 
 const CLAUDE_SLASH_COMMANDS: CliSlashCommand[] = [
@@ -355,6 +357,7 @@ export const CLI_PROFILES: CliProfile[] = [
     executionCapabilities: ['workspace.read', 'workspace.write', 'terminal.execute'],
     taskRouting: { planning: 1, implementation: 4, review: 2, tests: 5, refactor: 4, explain: 1 },
     defaultAgentMode: 'edit',
+    supportMultiMode: true,
     agentModes: modes([
       [
         'edit',
@@ -394,14 +397,31 @@ export function resolveCliInstallHint(
   );
 }
 
-export function getCliAgentMode(profile: CliProfile, modeId?: string): CliAgentMode {
+export function getCliAgentMode(profile: CliProfile, modeId?: string | string[]): CliAgentMode[] {
   const selectableModes = profile.agentModes.filter((mode) => !mode.disabled);
-  return (
+  
+  // Handle multi-mode selection
+  if (Array.isArray(modeId)) {
+    if (modeId.length === 0) {
+      // Fallback to default mode if empty array
+      const defaultMode = selectableModes.find((mode) => mode.id === profile.defaultAgentMode) 
+        ?? selectableModes[0] 
+        ?? profile.agentModes[0];
+      return [defaultMode];
+    }
+    return modeId
+      .map((id) => selectableModes.find((mode) => mode.id === id))
+      .filter((mode): mode is CliAgentMode => mode !== undefined);
+  }
+  
+  // Single mode selection (legacy behavior)
+  const selectedMode = (
     selectableModes.find((mode) => mode.id === modeId) ??
     selectableModes.find((mode) => mode.id === profile.defaultAgentMode) ??
     selectableModes[0] ??
     profile.agentModes[0]
   );
+  return [selectedMode];
 }
 
 const OPENAI_CONTEXT_WINDOW_TOKENS: Record<string, number> = {

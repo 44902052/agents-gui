@@ -1,12 +1,21 @@
-node_modules/
+```
+# Build artifacts
 dist/
-.test-dist/
-.vscode-test/
-.playwright-mcp/
-.tmp/
-.worktrees/
-*.vsix
-WCDB_Contact*.sqlite*
-.aider*
-media/codex-renderer.js
-media/codex-renderer.js.map
+*.js.map
+
+# Dependencies
+node_modules/
+
+# Logs and temp files
+*.log
+*.tmp
+
+# Editors
+.vscode/
+.idea/
+
+# Environment
+.env
+.env.local
+.env.*
+```

@@ -707,10 +707,12 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
 
     const mode = normalizeMode(message.mode);
     const action = normalizeAction(message.action);
-    const agentMode = getCliAgentMode(profile, message.agentMode);
+    const agentModes = getCliAgentMode(profile, message.agentMode);
+    // Use the first mode for capability resolution and intent (primary mode)
+    const primaryAgentMode = agentModes[0];
     const configuredModelId = profile.configuredModel?.id;
     const capabilityPolicy = resolveAgentCapabilityPolicy({
-      intent: resolveAgentTaskIntent(action, agentMode.id),
+      intent: resolveAgentTaskIntent(action, primaryAgentMode.id),
       permissionPosture: 'workspace-write',
     });
 
@@ -775,9 +777,9 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
       provider: { id: profile.id, name: profile.name },
       mode,
       agentMode: {
-        id: agentMode.id,
-        label: agentMode.label,
-        instruction: agentMode.instruction,
+        id: primaryAgentMode.id,
+        label: primaryAgentMode.label,
+        instruction: primaryAgentMode.instruction,
       },
       action,
       message: userText,
@@ -791,9 +793,28 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
       this.sessionController.replace(cliId);
     }
 
+    // Build command arguments with multi-mode support for aider
+    let initialInput: string | undefined = undefined;
+    if (profile.inputMode === 'argument') {
+      let args = [...profile.promptArgs];
+      
+      // Add mode flags for aider if multiple modes selected
+      if (profile.supportMultiMode && agentModes.length > 1) {
+        for (const agentMode of agentModes) {
+          if (agentMode.id === 'edit') {
+            args.push('--edit');
+          } else if (agentMode.id === 'architect') {
+            args.push('--architect');
+          }
+        }
+      }
+      
+      initialInput = args.includes(prompt) ? prompt : [...args, prompt].join(' ');
+    }
+
     const session = await this.agentRuntime.startPrompt(
       cliId,
-      profile.inputMode === 'argument' ? prompt : undefined
+      profile.inputMode === 'argument' ? initialInput : undefined
     );
 
     if (!session) {
@@ -812,8 +833,8 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
       sessionId: session.id,
       text: userText,
       mode,
-      agentMode: agentMode.id,
-      agentModeLabel: agentMode.label,
+      agentMode: primaryAgentMode.id,
+      agentModeLabel: primaryAgentMode.label,
       action,
       actionLabel: runtimeActionLabel(this.locale, action),
       attachments,

@@ -1,31 +1,17 @@
-```gitignore
-# Compiled and build artifacts
-*.pyc
-__pycache__/
-*.o
-*.obj
-*.exe
-*.dll
-*.so
-*.a
-*.out
+```
+# Build artifacts
+*.vsix
 dist/
 build/
 target/
 
 # Dependencies
 node_modules/
-venv/
 .venv/
-.env
-.env.local
-*.env.*
-
-# Logs and temp files
-*.log
-*.tmp
-*.swp
-*.swo
+venv/
+__pycache__/
+.mypy_cache/
+.pytest_cache/
 
 # Editors
 .vscode/
@@ -33,7 +19,16 @@ venv/
 *.swp
 *.swo
 
-# System files
+# Logs and temp files
+*.log
+*.tmp
+
+# Environment
+.env
+.env.local
+*.env.*
+
+# OS
 .DS_Store
 Thumbs.db
 
@@ -41,14 +36,6 @@ Thumbs.db
 coverage/
 htmlcov/
 .coverage
-
-# Python specific
-.mypy_cache/
-.pytest_cache/
-
-# Java/Gradle
-.gradle/
-*.class
 
 # Compressed files
 *.zip
@@ -69,8 +56,4 @@ htmlcov/
 *.Z
 *.lz
 *.lzo
-*.tar.gz
-*.tar.bz2
-*.tar.xz
-*.tar.zst
 ```

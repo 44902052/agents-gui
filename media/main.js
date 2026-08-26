@@ -741,6 +741,7 @@
     const regularFiles = [];
     const directories = [];
 
+    // Handle DataTransferItems (supports directories)
     if (items) {
       for (let i = 0; i < items.length; i++) {
         const item = items[i];
@@ -757,6 +758,18 @@
                 regularFiles.push(file);
               }
             }
+          }
+        }
+      }
+    } else if (files) {
+      // Fallback: handle FileList directly (no directory support)
+      for (let i = 0; i < files.length; i++) {
+        const file = files[i];
+        if (file) {
+          if (file.type?.startsWith('image/')) {
+            imageFiles.push(file);
+          } else {
+            regularFiles.push(file);
           }
         }
       }

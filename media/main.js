@@ -741,6 +741,7 @@
     const regularFiles = [];
     const directories = [];
 
+    // Handle DataTransferItems (supports directories)
     if (items) {
       for (let i = 0; i < items.length; i++) {
         const item = items[i];
@@ -757,6 +758,18 @@
                 regularFiles.push(file);
               }
             }
+          }
+        }
+      }
+    } else if (files) {
+      // Fallback: handle FileList directly (no directory support)
+      for (let i = 0; i < files.length; i++) {
+        const file = files[i];
+        if (file) {
+          if (file.type?.startsWith('image/')) {
+            imageFiles.push(file);
+          } else {
+            regularFiles.push(file);
           }
         }
       }
@@ -8888,7 +8901,7 @@
 
   // Drag and drop support for files and directories
   (function setupDragAndDrop() {
-    const dropZone = document.body;
+    const dropZone = messages;
     
     ['dragenter', 'dragover', 'dragleave', 'drop'].forEach((eventName) => {
       dropZone.addEventListener(eventName, (event) => {
@@ -8898,12 +8911,12 @@
     });
 
     dropZone.addEventListener('dragenter', (event) => {
-      document.body.classList.add('drag-over');
+      messages.classList.add('drag-over');
     }, false);
 
     dropZone.addEventListener('dragleave', (event) => {
       if (event.target === dropZone || !dropZone.contains(event.relatedTarget)) {
-        document.body.classList.remove('drag-over');
+        messages.classList.remove('drag-over');
       }
     }, false);
 

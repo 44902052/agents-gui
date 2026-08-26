@@ -8888,7 +8888,7 @@
 
   // Drag and drop support for files and directories
   (function setupDragAndDrop() {
-    const dropZone = document.body;
+    const dropZone = messages;
     
     ['dragenter', 'dragover', 'dragleave', 'drop'].forEach((eventName) => {
       dropZone.addEventListener(eventName, (event) => {
@@ -8898,12 +8898,12 @@
     });
 
     dropZone.addEventListener('dragenter', (event) => {
-      document.body.classList.add('drag-over');
+      messages.classList.add('drag-over');
     }, false);
 
     dropZone.addEventListener('dragleave', (event) => {
       if (event.target === dropZone || !dropZone.contains(event.relatedTarget)) {
-        document.body.classList.remove('drag-over');
+        messages.classList.remove('drag-over');
       }
     }, false);
 

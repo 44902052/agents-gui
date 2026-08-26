@@ -6107,7 +6107,7 @@ textarea:disabled {
 }
 
 /* Drag and drop visual feedback */
-body.drag-over {
+.messages.drag-over {
   outline: 2px dashed var(--assistant-accent);
   outline-offset: -4px;
 }
